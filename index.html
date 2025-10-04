@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle de Gastos | Aurora UI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --glow-color-1: #6d28d9;
+            --glow-color-2: #db2777;
+            --glow-color-3: #2563eb;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0c0a09; /* stone-950 */
+            color: #e7e5e4; /* stone-200 */
+            overflow-x: hidden;
+        }
+
+        .aurora-background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            overflow: hidden;
+        }
+
+        .aurora-background::before,
+        .aurora-background::after {
+            content: '';
+            position: absolute;
+            width: 800px;
+            height: 800px;
+            background-image: radial-gradient(circle, var(--glow-color-1), transparent 60%);
+            border-radius: 50%;
+            filter: blur(150px);
+            opacity: 0.2;
+            animation: move-glow 25s infinite alternate;
+        }
+
+        .aurora-background::after {
+            background-image: radial-gradient(circle, var(--glow-color-2), transparent 60%);
+            top: 20%;
+            left: 50%;
+            animation-delay: -12s;
+        }
+        
+        @keyframes move-glow {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            100% { transform: translate(50%, 50%) scale(1.5); }
+        }
+
+        .glass-card {
+            background: rgba(39, 36, 35, 0.5);
+            -webkit-backdrop-filter: blur(20px);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(231, 229, 228, 0.1);
+            border-radius: 1rem;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        .tab-active {
+            background-color: rgba(231, 229, 228, 0.1);
+            color: white;
+        }
+        
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.6);
+            -webkit-backdrop-filter: blur(5px);
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+
+        .modal-overlay.open {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal-content {
+            transform: scale(0.95);
+            transition: transform 0.3s ease;
+        }
+        .modal-overlay.open .modal-content {
+            transform: scale(1);
+        }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(231, 229, 228, 0.2); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(231, 229, 228, 0.4); }
+
+    </style>
+</head>
+<body class="antialiased">
+
+    <div id="config-warning" class="hidden fixed inset-0 bg-black/80 z-[100] flex items-center justify-center p-4">
+        <div class="bg-red-900/50 border border-red-500 rounded-lg p-8 max-w-lg text-center backdrop-blur-sm">
+            <h2 class="text-2xl font-bold text-white mb-4">Erro de Conexão</h2>
+            <p class="text-red-200" id="error-message">
+                Não foi possível conectar ao servidor. Verifique se o método de login "Anônimo" está ativado no seu painel do Firebase.
+            </p>
+        </div>
+    </div>
+
+    <div class="aurora-background"></div>
+
+    <div class="relative container mx-auto max-w-2xl p-4 sm:p-6 lg:p-8 min-h-screen">
+        <header class="my-10 text-center">
+            <h1 class="text-4xl sm:text-5xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-stone-100 to-stone-400 tracking-tight">Controle Financeiro</h1>
+            <p class="text-stone-400 mt-2">Suas finanças, com uma nova perspectiva.</p>
+        </header>
+
+        <main class="space-y-8">
+            <!-- Seletor de Mês -->
+            <section id="month-selector" class="flex justify-between items-center p-4 glass-card">
+                <button id="prev-month-btn" class="p-2 rounded-full text-stone-400 hover:bg-white/10 hover:text-white transition-colors" aria-label="Mês anterior">
+                    <svg class="w-6 h-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                </button>
+                <h2 id="current-month-display" class="text-xl font-bold text-white w-48 text-center capitalize"></h2>
+                <button id="next-month-btn" class="p-2 rounded-full text-stone-400 hover:bg-white/10 hover:text-white transition-colors" aria-label="Próximo mês">
+                    <svg class="w-6 h-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                </button>
+            </section>
+            
+            <!-- Abas de Despesas -->
+            <section id="tabs" class="grid grid-cols-3 gap-2 p-1.5 glass-card">
+                <button data-tab="casa" class="tab-btn py-2.5 px-4 rounded-lg font-semibold transition-all duration-300">Casa</button>
+                <button data-tab="rodolfo" class="tab-btn py-2.5 px-4 rounded-lg font-semibold transition-all duration-300">Rodolfo</button>
+                <button data-tab="bianca" class="tab-btn py-2.5 px-4 rounded-lg font-semibold transition-all duration-300">Bianca</button>
+            </section>
+            
+            <!-- Histórico de Despesas -->
+            <section id="expense-history" class="p-6 glass-card min-h-[200px]">
+                <div class="flex justify-between items-center mb-6">
+                     <h2 class="text-xl font-bold text-white">Histórico do Mês</h2>
+                     <button id="clear-month-btn" class="text-sm text-pink-400 hover:text-pink-300 font-medium transition-colors">Limpar mês</button>
+                </div>
+                <ul id="expense-list" class="space-y-3">
+                     <li id="empty-state" class="text-center text-stone-400 py-10">
+                        <p class="font-semibold">Nenhuma despesa registrada.</p>
+                        <p class="text-sm">Clique no '+' para começar.</p>
+                    </li>
+                </ul>
+            </section>
+
+            <!-- Cards de Resumo -->
+            <section id="summary-cards" class="grid grid-cols-1 md:grid-cols-2 gap-6 pb-24">
+                <div class="p-6 glass-card">
+                    <h2 class="text-lg font-semibold text-white mb-2" id="tab-summary-title">Resumo da Casa</h2>
+                    <p class="text-4xl font-light text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-blue-500" id="tab-total-expenses">R$ 0,00</p>
+                </div>
+
+                <div class="p-6 glass-card">
+                    <h2 class="text-lg font-semibold text-white mb-2">Total do Mês</h2>
+                    <p class="text-4xl font-light text-transparent bg-clip-text bg-gradient-to-r from-pink-400 to-purple-500" id="overall-total-expenses">R$ 0,00</p>
+                </div>
+            </section>
+        </main>
+        
+        <!-- Botão Flutuante (FAB) -->
+        <button id="toggle-form-btn" class="fixed bottom-8 right-8 w-16 h-16 bg-gradient-to-br from-purple-600 to-pink-600 text-white rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition-transform duration-300 z-40">
+            <svg class="w-8 h-8" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+        </button>
+
+        <!-- Modal para Adicionar Despesa -->
+        <div id="modal-overlay" class="modal-overlay">
+            <div id="modal-content" class="modal-content w-full max-w-lg mx-4">
+                 <div class="p-8 glass-card">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-xl font-bold text-white">Nova Despesa</h2>
+                        <button id="close-modal-btn" class="p-1 text-stone-400 hover:text-white">
+                            <svg class="w-6 h-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                    </div>
+                    <form id="expense-form" class="space-y-4">
+                        <div>
+                            <label for="description" class="block text-sm font-medium text-stone-300 mb-1">Descrição</label>
+                            <input type="text" id="description" placeholder="Ex: Jantar especial" class="w-full px-4 py-2 bg-black/20 border border-white/10 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition" required>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label for="amount" class="block text-sm font-medium text-stone-300 mb-1">Valor (R$)</label>
+                                <input type="number" id="amount" step="0.01" min="0.01" placeholder="150,00" class="w-full px-4 py-2 bg-black/20 border border-white/10 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition" required>
+                            </div>
+                            <div>
+                                <label for="owner" class="block text-sm font-medium text-stone-300 mb-1">Responsável</label>
+                                <select id="owner" class="w-full px-4 py-2 bg-black/20 border border-white/10 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition">
+                                    <option value="casa">Casa</option>
+                                    <option value="rodolfo">Rodolfo</option>
+                                    <option value="bianca">Bianca</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full bg-gradient-to-r from-purple-600 to-pink-600 text-white font-semibold py-3 px-4 rounded-lg hover:opacity-90 transition-opacity duration-300">
+                            Salvar Despesa
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Import Firebase modules from a newer, stable version
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, addDoc, doc, updateDoc, deleteDoc, query, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+        
+        // --- CONFIGURAÇÃO ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCfXYXLd3nrQI2b-1Vc1p-bXB6OA1zhg3o",
+            authDomain: "controledegastos-8c415.firebaseapp.com",
+            projectId: "controledegastos-8c415",
+            storageBucket: "controledegastos-8c415.appspot.com",
+            messagingSenderId: "973004338123",
+            appId: "1:973004338123:web:0ab23625252cb3bfbb7c4e",
+            measurementId: "G-8VP2ZJHXZX"
+        };
+        const familyId = 'ferraz';
+
+        // --- LÓGICA PRINCIPAL DO APP (NÃO EDITAR ABAIXO) ---
+        
+        // --- DOM Elements ---
+        const expenseForm = document.getElementById('expense-form');
+        const descriptionInput = document.getElementById('description');
+        const amountInput = document.getElementById('amount');
+        const ownerInput = document.getElementById('owner');
+        const expenseList = document.getElementById('expense-list');
+        const emptyState = document.getElementById('empty-state');
+        const clearMonthBtn = document.getElementById('clear-month-btn');
+        const prevMonthBtn = document.getElementById('prev-month-btn');
+        const nextMonthBtn = document.getElementById('next-month-btn');
+        const currentMonthDisplay = document.getElementById('current-month-display');
+        const tabContainer = document.getElementById('tabs');
+        const toggleFormBtn = document.getElementById('toggle-form-btn');
+        const modalOverlay = document.getElementById('modal-overlay');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const tabTotalExpensesEl = document.getElementById('tab-total-expenses');
+        const overallTotalExpensesEl = document.getElementById('overall-total-expenses');
+        const tabSummaryTitleEl = document.getElementById('tab-summary-title');
+
+        // --- App State ---
+        let expenses = [];
+        let viewDate = new Date();
+        let activeTab = 'casa';
+        let expensesCollection;
+        let unsubscribe; // To detach Firestore listener
+        let db; // Firestore instance
+        let appInitialized = false;
+
+        const fixedExpenses = [
+            { description: 'Apartamento ( Alugado )', owner: 'casa' },
+            { description: 'Light', owner: 'casa' },
+            { description: 'Gas', owner: 'casa' },
+            { description: 'Internet ( Vivo )', owner: 'casa' },
+            { description: 'Internet ( Claro )', owner: 'casa' },
+            { description: 'Pensão Manu', owner: 'rodolfo' },
+            { description: 'Cartão de Credito', owner: 'rodolfo' },
+            { description: 'Moto 1 ( Nmax )', owner: 'rodolfo' },
+            { description: 'Moto 2 ( Elétrica )', owner: 'rodolfo' },
+            { description: 'Moto 3 ( FZ15 )', owner: 'rodolfo' },
+            { description: 'Cartão de Crédito Bianca', owner: 'bianca' },
+            { description: 'Salão de Beleza', owner: 'bianca' },
+            { description: 'Academia', owner: 'bianca' }
+        ];
+        
+        // --- Helper Functions ---
+        const formatCurrency = (value) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const updateMonthDisplay = () => {
+            currentMonthDisplay.textContent = viewDate.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
+        };
+        const getVisibleExpenses = () => {
+            const currentMonth = viewDate.getMonth();
+            const currentYear = viewDate.getFullYear();
+            return expenses.filter(expense => {
+                const d = new Date(expense.date);
+                return d.getMonth() === currentMonth && d.getFullYear() === currentYear && expense.owner === activeTab;
+            });
+        };
+        const updateActiveTabUI = () => {
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.toggle('tab-active', btn.dataset.tab === activeTab);
+            });
+        };
+
+        // --- Render Functions ---
+        const renderExpenses = () => {
+            expenseList.innerHTML = '';
+            const visibleExpenses = getVisibleExpenses();
+            if (visibleExpenses.length === 0) {
+                expenseList.appendChild(emptyState);
+                emptyState.style.display = 'block';
+            } else {
+                emptyState.style.display = 'none';
+                visibleExpenses.sort((a, b) => a.paid - b.paid || new Date(b.date) - new Date(a.date)).forEach(expense => {
+                    const li = document.createElement('li');
+                    li.className = `flex items-center justify-between p-3 bg-black/10 rounded-lg animate-fade-in transition-all duration-300 ${expense.paid ? 'opacity-40' : ''}`;
+                    li.dataset.id = expense.id;
+                    li.innerHTML = `
+                        <div class="flex items-center gap-4 flex-grow">
+                            <input type="checkbox" class="paid-checkbox h-5 w-5 rounded-md text-purple-500 bg-transparent border-stone-600 focus:ring-purple-500 flex-shrink-0 cursor-pointer" ${expense.paid ? 'checked' : ''}>
+                            <p class="font-medium text-stone-200 ${expense.paid ? 'line-through' : ''}">${expense.description}</p>
+                        </div>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            <input type="number" step="0.01" min="0" value="${expense.amount.toFixed(2)}" class="amount-input w-24 text-right font-semibold bg-transparent rounded-md py-1 px-2 border-0 focus:ring-1 focus:ring-purple-500 focus:outline-none ${expense.paid ? 'line-through text-red-400' : 'text-stone-200'}" />
+                            <button class="delete-btn text-stone-500 hover:text-red-500 transition-colors p-1">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                            </button>
+                        </div>`;
+                    expenseList.appendChild(li);
+                });
+            }
+            updateAllTotals();
+        };
+        const updateAllTotals = () => {
+            const tabTotal = getVisibleExpenses().reduce((acc, exp) => acc + exp.amount, 0);
+            tabTotalExpensesEl.textContent = formatCurrency(tabTotal);
+            tabSummaryTitleEl.textContent = `Resumo de ${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}`;
+            const overallTotal = expenses.filter(exp => {
+                const d = new Date(exp.date);
+                return d.getMonth() === viewDate.getMonth() && d.getFullYear() === viewDate.getFullYear();
+            }).reduce((acc, exp) => acc + exp.amount, 0);
+            overallTotalExpensesEl.textContent = formatCurrency(overallTotal);
+        };
+        
+        const updateView = async () => {
+            updateMonthDisplay();
+            updateActiveTabUI();
+            await ensureFixedExpensesForMonth(viewDate);
+            renderExpenses();
+        };
+        
+        // --- Firestore Logic ---
+        const ensureFixedExpensesForMonth = async (date) => {
+            const year = date.getFullYear();
+            const month = date.getMonth();
+            if (!expensesCollection) return;
+
+            const currentMonthExpenses = expenses.filter(exp => {
+                 const expDate = new Date(exp.date);
+                 return expDate.getFullYear() === year && expDate.getMonth() === month;
+            });
+
+            const hasFixedForMonth = currentMonthExpenses.some(exp => 
+                fixedExpenses.some(fe => fe.description === exp.description && fe.owner === exp.owner)
+            );
+
+            if (!hasFixedForMonth) {
+                console.log(`Adding fixed expenses for ${month + 1}/${year}`);
+                const batch = writeBatch(db);
+                fixedExpenses.forEach(fixedExpense => {
+                    const newDocRef = doc(expensesCollection);
+                    batch.set(newDocRef, {
+                        ...fixedExpense,
+                        amount: 0,
+                        date: new Date(year, month, 1).toISOString(),
+                        paid: false,
+                    });
+                });
+                await batch.commit();
+            }
+        };
+
+        function setupRealtimeListener() {
+            if (unsubscribe) unsubscribe(); 
+            const q = query(expensesCollection);
+            unsubscribe = onSnapshot(q, (querySnapshot) => {
+                expenses = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                updateView();
+            });
+        }
+        
+        // --- Modal & Event Listeners Setup ---
+        function setupEventListeners() {
+            const openModal = () => modalOverlay.classList.add('open');
+            const closeModal = () => modalOverlay.classList.remove('open');
+            toggleFormBtn.addEventListener('click', openModal);
+            closeModalBtn.addEventListener('click', closeModal);
+            modalOverlay.addEventListener('click', (e) => {
+                if (e.target === modalOverlay) closeModal();
+            });
+
+            expenseForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const description = descriptionInput.value.trim();
+                const amount = parseFloat(amountInput.value);
+                const owner = ownerInput.value;
+                if (!description || isNaN(amount) || amount <= 0) return;
+                
+                await addDoc(expensesCollection, {
+                    description, amount, owner,
+                    date: new Date(viewDate.getFullYear(), viewDate.getMonth(), new Date().getDate()).toISOString(),
+                    paid: false
+                });
+                
+                if (activeTab !== owner) activeTab = owner;
+                expenseForm.reset();
+                closeModal();
+            });
+
+            expenseList.addEventListener('click', async (e) => {
+                const li = e.target.closest('li');
+                if (!li) return;
+                const id = li.dataset.id;
+                const expenseRef = doc(expensesCollection, id);
+                if (e.target.closest('.delete-btn')) await deleteDoc(expenseRef);
+                else if (e.target.matches('.paid-checkbox')) await updateDoc(expenseRef, { paid: e.target.checked });
+            });
+            
+            expenseList.addEventListener('input', async (e) => {
+                if (e.target.matches('.amount-input')) {
+                    const id = e.target.closest('li').dataset.id;
+                    const newAmount = parseFloat(e.target.value);
+                    if (!isNaN(newAmount)) await updateDoc(doc(expensesCollection, id), { amount: newAmount });
+                }
+            });
+
+            clearMonthBtn.addEventListener('click', async () => {
+                const batch = writeBatch(db);
+                const currentMonth = viewDate.getMonth();
+                const currentYear = viewDate.getFullYear();
+                expenses.filter(exp => {
+                    const d = new Date(exp.date);
+                    return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+                }).forEach(expense => batch.delete(doc(expensesCollection, expense.id)));
+                await batch.commit();
+            });
+
+            prevMonthBtn.addEventListener('click', () => {
+                viewDate.setMonth(viewDate.getMonth() - 1);
+                updateView();
+            });
+            nextMonthBtn.addEventListener('click', () => {
+                viewDate.setMonth(viewDate.getMonth() + 1);
+                updateView();
+            });
+            tabContainer.addEventListener('click', (e) => {
+                if (e.target.matches('.tab-btn')) {
+                    activeTab = e.target.dataset.tab;
+                    updateActiveTabUI();
+                    renderExpenses();
+                }
+            });
+        }
+
+        // --- INICIALIZAÇÃO ROBUSTA DO APLICATIVO ---
+        function initializeAppSafe() {
+            try {
+                // 1. Validação
+                if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("AIzaSyC") === false || !familyId) {
+                    document.getElementById('error-message').textContent = 'As chaves de configuração do Firebase (firebaseConfig ou familyId) parecem estar incorretas ou faltando no código.';
+                    document.getElementById('config-warning').classList.remove('hidden');
+                    throw new Error("Configuração do Firebase inválida ou incompleta.");
+                }
+
+                // 2. Inicialização
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                db = getFirestore(app);
+
+                // 3. Observador de Autenticação como Ponto de Partida
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        // Usuário está logado. Iniciar o app.
+                        if (appInitialized) return; // Previne reinicialização
+                        appInitialized = true;
+                        
+                        console.log("Usuário autenticado:", user.uid);
+                        expensesCollection = collection(db, `families/${familyId}/expenses`);
+                        setupRealtimeListener();
+                        setupEventListeners(); // Ativa os botões
+                        updateMonthDisplay();
+                        updateActiveTabUI();
+                    } else {
+                        // Ninguém está logado, então fazer login anônimo.
+                        signInAnonymously(auth).catch((error) => {
+                            console.error("Falha no login anônimo:", error);
+                            document.getElementById('error-message').textContent = 'Falha na autenticação anônima. Verifique se este método de login está ATIVADO no seu painel do Firebase.';
+                            document.getElementById('config-warning').classList.remove('hidden');
+                        });
+                    }
+                });
+
+            } catch (error) {
+                console.error("Falha crítica na inicialização:", error);
+                document.getElementById('error-message').textContent = 'Ocorreu um erro crítico ao inicializar a conexão com o servidor. Verifique o console para mais detalhes.';
+                document.getElementById('config-warning').classList.remove('hidden');
+            }
+        }
+
+        // --- PONTO DE ENTRADA ---
+        document.addEventListener('DOMContentLoaded', initializeAppSafe);
+        
+        const style = document.createElement('style');
+        style.innerHTML = `@keyframes fade-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } } .animate-fade-in { animation: fade-in 0.4s ease-out forwards; }`;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
+
